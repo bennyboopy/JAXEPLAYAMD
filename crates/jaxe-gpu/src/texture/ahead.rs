@@ -14,10 +14,11 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{
-    AtomicU8, AtomicU64,
+    AtomicBool, AtomicU8, AtomicU64,
     Ordering::{AcqRel, Acquire, Relaxed, Release},
 };
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
@@ -38,6 +39,28 @@ pub(crate) const LISTED: u8 = 3;
 const MOST: u64 = 96 << 20;
 /// Bytes and textures of one submission at most.
 const BATCH: (u64, usize) = (16 << 20, 64);
+
+const PRIORITY_BATCH: (u64, usize) = (4 << 20, 8);
+const MAX_DEFERRAL: Duration = Duration::from_millis(100);
+
+fn prioritize_uploads() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("JAXE_UPLOAD_PRIORITY").is_some_and(|value| value == "1");
+        if on {
+            tracing::info!("texture upload priority enabled");
+        }
+        on
+    })
+}
+
+fn next_upload_index(mut candidates: impl Iterator<Item = (bool, bool)>) -> usize {
+    let Some((urgent, aged)) = candidates.next() else { return 0 };
+    if urgent || aged {
+        return 0;
+    }
+    candidates.position(|(urgent, _)| urgent).map_or(0, |index| index + 1)
+}
 
 /// Whether it is on (`JAXE_UPLOAD_AHEAD`; off).
 pub(crate) fn on() -> bool {
@@ -62,7 +85,8 @@ enum State {
 pub(crate) struct Job {
     staging: Arc<Staging>,
     copy: Arc<HostTexture>,
-    asked: std::time::Instant,
+    asked: Instant,
+    urgent: AtomicBool,
     /// What to do when it has run.
     then: Mutex<State>,
 }
@@ -110,15 +134,22 @@ pub(crate) enum Taken {
 }
 
 static QUEUE: (Mutex<VecDeque<Arc<Job>>>, Condvar) = (Mutex::new(VecDeque::new()), Condvar::new());
-/// Those on their way, by host copy ([`HostTexture::serial`]); `None` while
-/// [`claim`] is still preparing its staging buffer.
-static ON_THEIR_WAY: Mutex<Vec<(u64, Option<Arc<Job>>)>> = Mutex::new(Vec::new());
+struct PendingUpload {
+    serial: u64,
+    /// Absent while claim prepares staging.
+    job: Option<Arc<Job>>,
+    urgent: bool,
+}
+
+static ON_THEIR_WAY: Mutex<Vec<PendingUpload>> = Mutex::new(Vec::new());
 static LANDED: Condvar = Condvar::new();
 static BYTES: AtomicU64 = AtomicU64::new(0);
 /// Since the start: uploads, bytes, microseconds from the asking until the
 /// copy had run, the longest; askings turned down; waits of lists; failed/empty
 /// jobs handed back to lists.
 static STATS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+static PRIORITY_OVERTAKES: AtomicU64 = AtomicU64::new(0);
+static LIST_WAIT_US: AtomicU64 = AtomicU64::new(0);
 
 struct Starting(Option<Arc<HostTexture>>);
 
@@ -127,7 +158,7 @@ impl Drop for Starting {
         if let Some(copy) = self.0.take() {
             copy.ahead.store(LISTED, Release);
             let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-            way.retain(|(serial, _)| *serial != copy.serial);
+            way.retain(|entry| entry.serial != copy.serial);
             LANDED.notify_all();
         }
     }
@@ -136,9 +167,9 @@ impl Drop for Starting {
 fn wait_known(copy: &HostTexture) -> Option<Taken> {
     let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
     loop {
-        match way.iter().find(|(serial, _)| *serial == copy.serial) {
-            Some((_, Some(job))) => return Some(Taken::Known(job.clone())),
-            Some((_, None)) => {
+        match way.iter().find(|entry| entry.serial == copy.serial) {
+            Some(PendingUpload { job: Some(job), .. }) => return Some(Taken::Known(job.clone())),
+            Some(PendingUpload { job: None, .. }) => {
                 way = LANDED.wait(way).unwrap_or_else(|e| e.into_inner());
             }
             None => return None,
@@ -188,7 +219,7 @@ fn claim(resource: This, first: u32, there: u64) -> Option<Taken> {
                 turned_down()
             };
         }
-        way.push((copy.serial, None));
+        way.push(PendingUpload { serial: copy.serial, job: None, urgent: false });
     }
     let mut starting = Starting(Some(copy.clone()));
     let prev = super::PICKING.replace(Some(there));
@@ -210,14 +241,16 @@ fn claim(resource: This, first: u32, there: u64) -> Option<Taken> {
     let job = Arc::new(Job {
         staging,
         copy,
-        asked: std::time::Instant::now(),
+        asked: Instant::now(),
+        urgent: AtomicBool::new(false),
         then: Mutex::new(State::Pending { on_ok: Vec::new(), on_fail: Vec::new() }),
     });
     BYTES.fetch_add(job.staging.read as u64, Relaxed);
     {
         let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = way.iter_mut().find(|(serial, _)| *serial == job.copy.serial) {
-            entry.1 = Some(job.clone());
+        if let Some(entry) = way.iter_mut().find(|entry| entry.serial == job.copy.serial) {
+            job.urgent.store(entry.urgent, Relaxed);
+            entry.job = Some(job.clone());
         }
         LANDED.notify_all();
     }
@@ -239,14 +272,22 @@ pub(crate) fn listed(copy: &HostTexture) {
     }
     STATS[5].fetch_add(1, Relaxed);
     let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-    let started = std::time::Instant::now();
-    while way.iter().any(|(serial, _)| *serial == copy.serial) {
+    let started = Instant::now();
+    let priority = prioritize_uploads();
+    while let Some(entry) = way.iter_mut().find(|entry| entry.serial == copy.serial) {
+        if priority && !entry.urgent {
+            entry.urgent = true;
+            if let Some(job) = &entry.job {
+                job.urgent.store(true, Relaxed);
+            }
+        }
         if started.elapsed().as_millis() >= 1000 {
             tracing::warn!(serial = copy.serial, "timed out waiting for upload ahead");
             break;
         }
         way = LANDED.wait_timeout(way, std::time::Duration::from_millis(50)).unwrap_or_else(|e| e.into_inner()).0;
     }
+    LIST_WAIT_US.fetch_add(started.elapsed().as_micros() as u64, Relaxed);
 }
 
 /// The copy queue and its threads, made on first use.
@@ -311,11 +352,28 @@ impl Worker {
                 while queue.is_empty() {
                     queue = QUEUE.1.wait(queue).unwrap_or_else(|e| e.into_inner());
                 }
+                let priority = prioritize_uploads();
+                let (byte_limit, job_limit) = if priority { PRIORITY_BATCH } else { BATCH };
                 let mut bytes = 0;
-                while bytes < BATCH.0 && jobs.len() < BATCH.1
-                    && let Some(job) = queue.pop_front()
-                {
-                    bytes += job.staging.read as u64;
+                while bytes < byte_limit && jobs.len() < job_limit && !queue.is_empty() {
+                    let index = if priority {
+                        let now = Instant::now();
+                        next_upload_index(queue.iter().map(|job| {
+                            (job.urgent.load(Relaxed), now.saturating_duration_since(job.asked) >= MAX_DEFERRAL)
+                        }))
+                    } else {
+                        0
+                    };
+                    let size = queue[index].staging.read as u64;
+                    // A texture is indivisible. Give oversized jobs their own submission.
+                    if priority && !jobs.is_empty() && size > byte_limit - bytes {
+                        break;
+                    }
+                    let job = queue.remove(index).unwrap();
+                    if index != 0 {
+                        PRIORITY_OVERTAKES.fetch_add(1, Relaxed);
+                    }
+                    bytes += size;
                     jobs.push(job);
                 }
             }
@@ -405,7 +463,7 @@ fn finish(jobs: Vec<Arc<Job>>, ok: bool) {
     }
     {
         let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-        way.retain(|(serial, _)| !jobs.iter().any(|job| job.copy.serial == *serial));
+        way.retain(|entry| !jobs.iter().any(|job| job.copy.serial == entry.serial));
         LANDED.notify_all();
     }
     for job in &jobs {
@@ -426,13 +484,15 @@ fn finish(jobs: Vec<Arc<Job>>, ok: bool) {
         let most = STATS[3].fetch_max(us, Relaxed).max(us);
         if n == 1 || n.is_multiple_of(5000) {
             tracing::info!(
-                "textures uploaded ahead of the lists (JAXE_UPLOAD_AHEAD=1), since the start: {n}, {} MB, {:.1} ms from the asking until they were there, the longest {:.0}; {} turned down, {} waited for by lists, {} failed/requeued",
+                "textures uploaded ahead of the lists (JAXE_UPLOAD_AHEAD=1), since the start: {n}, {} MB, {:.1} ms from the asking until they were there, the longest {:.0}; {} turned down, {} waited for by lists, {} failed/requeued, {} priority overtakes, {:.1} ms cumulative list wait",
                 bytes >> 20,
                 all as f64 / n as f64 / 1e3,
                 most as f64 / 1e3,
                 STATS[4].load(Relaxed),
                 STATS[5].load(Relaxed),
-                STATS[6].load(Relaxed)
+                STATS[6].load(Relaxed),
+                PRIORITY_OVERTAKES.load(Relaxed),
+                LIST_WAIT_US.load(Relaxed) as f64 / 1e3
             );
         }
         let then = std::mem::replace(&mut *job.then.lock().unwrap_or_else(|e| e.into_inner()), State::Done);
@@ -461,6 +521,15 @@ pub(crate) fn fresh() -> AtomicU8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn priority_favors_waiters_but_preserves_aged_fifo_head() {
+        let (background, urgent, aged) = ((false, false), (true, false), (false, true));
+        assert_eq!(next_upload_index([background, background, urgent, urgent].into_iter()), 2);
+        assert_eq!(next_upload_index([aged, urgent].into_iter()), 0);
+        assert_eq!(next_upload_index([urgent, urgent].into_iter()), 0);
+        assert_eq!(next_upload_index([background, background].into_iter()), 0);
+    }
 
     fn placed_texture() -> Option<(This, Arc<HostTexture>, *mut u8, usize, crate::resource::PlacedGuard)> {
         use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
@@ -555,7 +624,7 @@ mod tests {
         {
             let mut way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
             assert_eq!(copy.ahead.compare_exchange(NONE, PENDING, AcqRel, Acquire), Ok(NONE));
-            way.push((copy.serial, None));
+            way.push(PendingUpload { serial: copy.serial, job: None, urgent: false });
         }
         let starting = Starting(Some(copy.clone()));
         let (tx, rx) = std::sync::mpsc::channel();
@@ -570,7 +639,7 @@ mod tests {
         waiter.join().unwrap();
         assert_eq!(copy.ahead.load(Acquire), LISTED);
         let way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-        assert!(!way.iter().any(|(serial, _)| *serial == copy.serial));
+        assert!(!way.iter().any(|entry| entry.serial == copy.serial));
     }
 
     #[test]
@@ -601,6 +670,6 @@ mod tests {
         assert!(!job.staging.uploaded.load(Acquire));
         assert!(job.staging.dirty.load(Acquire));
         let way = ON_THEIR_WAY.lock().unwrap_or_else(|e| e.into_inner());
-        assert!(!way.iter().any(|(serial, _)| *serial == copy.serial));
+        assert!(!way.iter().any(|entry| entry.serial == copy.serial));
     }
 }

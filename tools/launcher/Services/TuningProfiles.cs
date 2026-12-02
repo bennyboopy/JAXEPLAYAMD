@@ -43,6 +43,8 @@ internal static class TuningProfiles
             "Experimental. Default uses the engine's VRAM policy. Off disables mapped upload windows. 1 GiB sets a cap and requires D3D12 GPU upload heap support. Adaptive adjusts new allocations to current VRAM headroom. Check the run log for actual use.",
             ["0", "1024", "adaptive"], ["Off", "1 GiB", "Adaptive"]),
         new("JAXE_UP_QUEUE", "Asynchronous upload copy queue", "Experimental. GPU and workload determine the effect.", ["0", "1"]),
+        new("JAXE_UPLOAD_PRIORITY", "Prioritize texture uploads",
+            "Experimental. On enables Upload Ahead and advances textures with a waiting draw list. Off keeps FIFO.", ["0", "1"]),
         new("JAXE_UPLOAD_AHEAD", "Upload ahead of first draw", "Experimental. GPU and workload determine the effect.", ["0", "1"])
     ];
 
@@ -127,6 +129,8 @@ internal static class TuningProfiles
                 throw new InvalidDataException($"Unsupported tuning setting or value: {key}.");
         }
         var values = settings.Custom;
+        if (values.GetValueOrDefault("JAXE_UPLOAD_PRIORITY") == "1" && values.GetValueOrDefault("JAXE_UPLOAD_AHEAD") == "0")
+            throw new InvalidDataException("Texture upload priority requires Upload Ahead.");
         var upscaler = values.GetValueOrDefault("JAXE_UPSCALER");
         if (values.ContainsKey("JAXE_RENDER_SCALE") && upscaler != "6")
             throw new InvalidDataException("Title render scale requires the title upscaler (6).");
@@ -151,6 +155,8 @@ internal static class TuningProfiles
         env["JAXE_LOG_FILE"] = Path.Combine(rootDir, "logs", "last_run.log");
         if (env.ContainsKey("JAXE_THIN_THREADS"))
             env["JAXE_THIN"] = "1";
+        if (env.GetValueOrDefault("JAXE_UPLOAD_PRIORITY") == "1")
+            env["JAXE_UPLOAD_AHEAD"] = "1";
         return env;
     }
 }

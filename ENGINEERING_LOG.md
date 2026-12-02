@@ -105,6 +105,12 @@ Select **RX 6800 Adaptive Direct Uploads (Experimental)** in the Home preset men
 
 Compare the adaptive preset against the fixed 1 GiB preset using matching 1440p recordings. The engine logs `adaptive=true` with the configured ceiling and `direct uploads active` if a mapped window is installed. These runs are needed to establish the impact on the RX 6800.
 
+### Prioritized texture uploads
+
+In Advanced Tuning, edit a profile as Custom and set **Prioritize texture uploads** to **On**. The launcher sets `JAXE_UPLOAD_PRIORITY=1` and enables Upload Ahead. Default and Off retain FIFO dispatch. When a draw list reaches a texture whose first upload is already pending, it promotes that job, including jobs whose staging buffer is still being prepared. The worker favors urgent jobs in queue order and gives the head of the queue precedence once it has aged 100 ms. With priority enabled, batches target at most 4 MiB and eight jobs. An individual oversized texture runs on its own. Priority applies only to queued Upload Ahead jobs, with existing eligibility checks, graphics commands and fence dependencies still in effect. [Scheduler](crates/jaxe-gpu/src/texture/ahead.rs)
+
+For A/B, enable **Upload ahead of first draw** in both recordings and change only **Prioritize texture uploads**. Use a repeatable streaming route and compare native FPS, p95 and p99 frame time, and texture pop-in. The trace reports priority overtakes and cumulative draw-list wait time when it emits Upload Ahead statistics. Hardware effects remain unmeasured.
+
 ## Verification and blockers
 
 | Check | Result |
@@ -122,7 +128,7 @@ The Windows 11 launcher UI, real title startup, and FPS or image quality on the 
 
 ## Environment variable source index
 
-484 engine, build and test names have whole-name string literals in the baseline Rust workspace. Links lead to every Rust file with a matching literal. The index includes diagnostics, tests, build inputs, child-process plumbing and experimental switches. Treat the eligibility table as the launcher support boundary. Consult the linked source for accepted values, platform guards and defaults.
+The index covers 484 engine, build and test names from the baseline Rust workspace plus switches added in JaxePlay. Links lead to every Rust file with a matching literal. The index includes diagnostics, tests, build inputs, child-process plumbing and experimental switches. Treat the eligibility table as the launcher support boundary. Consult the linked source for accepted values, platform guards and defaults.
 
 Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAPPDATA`, `XDG_CACHE_HOME` and `HOME` for default storage. Build and maintenance read Cargo-provided variables including `CARGO`, `CARGO_CFG_TARGET_ENV`, `CARGO_MANIFEST_DIR`, `CARGO_TARGET_DIR`, `CARGO_TARGET_TMPDIR` and `OUT_DIR`. Test inputs include `BIG_FOLDER`, `TEMP` and `TEST_UNWATCHED`. The CLI accepts its former environment prefix as a fallback for unset current variables.
 
@@ -557,6 +563,7 @@ Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAP
 | `JAXE_UNWIND_CHECKS` | [jaxe-loader/src/crash.rs](crates/jaxe-loader/src/crash.rs) |
 | `JAXE_UPCOPY_CHECK` | [jaxe-gpu/src/host/upcheck.rs](crates/jaxe-gpu/src/host/upcheck.rs) |
 | `JAXE_UPLOAD_AHEAD` | [jaxe-gpu/src/popwatch.rs](crates/jaxe-gpu/src/popwatch.rs) · [jaxe-gpu/src/texture/ahead.rs](crates/jaxe-gpu/src/texture/ahead.rs) |
+| `JAXE_UPLOAD_PRIORITY` | [jaxe-gpu/src/texture/ahead.rs](crates/jaxe-gpu/src/texture/ahead.rs) |
 | `JAXE_UPLOAD_LOW` | [jaxe-gpu/src/upload.rs](crates/jaxe-gpu/src/upload.rs) |
 | `JAXE_UPSCALER` | [jaxe-loader/src/resolution.rs](crates/jaxe-loader/src/resolution.rs) |
 | `JAXE_UP_QUEUE` | [jaxe-gpu/src/host/upq.rs](crates/jaxe-gpu/src/host/upq.rs) |

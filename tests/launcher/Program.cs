@@ -49,8 +49,16 @@ try
     }
     TuningProfiles.Save(profilePath, upstream);
 
+    var priorityProfile = custom with { Custom = new(custom.Custom) { ["JAXE_UPLOAD_PRIORITY"] = "1" } };
+    TuningProfiles.Save(profilePath, priorityProfile);
+    var priorityEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", TuningProfiles.Load(profilePath));
+    Require(priorityEnv["JAXE_UPLOAD_PRIORITY"] == "1" && priorityEnv["JAXE_UPLOAD_AHEAD"] == "1",
+        "upload priority survives import and enables its prerequisite");
+    TuningProfiles.Save(profilePath, upstream);
+
     foreach (var values in new Dictionary<string, string>[]
     {
+        new() { ["JAXE_UPLOAD_PRIORITY"] = "1", ["JAXE_UPLOAD_AHEAD"] = "0" },
         new() { ["JAXE_LOG_FILE"] = "arbitrary" },
         new() { [directUploads] = "2048" },
         new() { ["JAXE_TEXTURE_MAX"] = "unexpected" },
