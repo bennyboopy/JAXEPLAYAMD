@@ -1,0 +1,70 @@
+using System.Globalization;
+using JaxeLauncher.Services;
+
+CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+var root = Directory.CreateTempSubdirectory("jaxe-tuning-");
+try
+{
+    var profilePath = Path.Combine(root.FullName, "profile.json");
+    var custom = new TuningSettings(1, TuningProfiles.Custom, new()
+    {
+        [TuningProfiles.Console] = "series-x",
+        ["JAXE_UPSCALER"] = "6",
+        ["JAXE_RENDER_SCALE"] = "0.75",
+        ["JAXE_THIN_THREADS"] = "8"
+    });
+    TuningProfiles.Save(profilePath, custom);
+    var read = TuningProfiles.Load(profilePath);
+    Require(read.Profile == custom.Profile && read.Custom.SequenceEqual(custom.Custom), "custom profile round trip");
+    var env = TuningProfiles.BuildEnvironment(root.FullName, "title", read);
+    Require(!env.ContainsKey(TuningProfiles.Console) && env["JAXE_RENDER_SCALE"] == "0.75"
+        && env["JAXE_THIN"] == "1", "command-line separation and worker prerequisite");
+    var upstream = read with { Profile = TuningProfiles.Upstream };
+    TuningProfiles.Save(profilePath, upstream);
+    Require(TuningProfiles.Load(profilePath).Custom.Count == 4, "restore retains saved custom profile");
+    Require(!TuningProfiles.BuildEnvironment(root.FullName, "title", upstream).ContainsKey("JAXE_RENDER_SCALE"),
+        "upstream launches without tuning overrides");
+
+    foreach (var values in new Dictionary<string, string>[]
+    {
+        new() { ["JAXE_LOG_FILE"] = "arbitrary" },
+        new() { ["JAXE_TEXTURE_MAX"] = "unexpected" },
+        new() { ["JAXE_RENDER_SCALE"] = "0.75" },
+        new() { [TuningProfiles.Console] = "series-s", ["JAXE_UPSCALER"] = "7", ["JAXE_FFX_SCALE"] = "0.5" },
+        new() { ["JAXE_UPSCALER"] = "6", ["JAXE_FSR_PC"] = "1", ["JAXE_FIDELITYFX_FRAMEGEN"] = "1" }
+    })
+        Reject<InvalidDataException>(() => TuningProfiles.Save(profilePath, custom with { Custom = values }));
+    Require(TuningProfiles.Load(profilePath).Profile == TuningProfiles.Upstream, "invalid saves preserve active profile");
+
+    File.WriteAllText(profilePath, """{"Version":1,"Profile":"Custom","Custom":{},"Unknown":true}""");
+    Reject<System.Text.Json.JsonException>(() => TuningProfiles.Load(profilePath));
+
+    var csv = Path.Combine(root.FullName, "frames.csv");
+    File.WriteAllLines(csv, new[] { "elapsed_s,dt_ms,draws" }
+        .Concat(Enumerable.Range(1, 400).Select(i => FormattableString.Invariant($"{i / 40.0:F3},25.000,200"))));
+    var stats = FrameBenchmark.Read(csv, 2, 5);
+    Require(stats.Frames == 200 && stats.Fps == 40 && stats.P95Ms == 25 && stats.P99Ms == 25, "fixed-window stats");
+    Reject<InvalidDataException>(() => FrameBenchmark.Read(csv, 7, 5));
+    Reject<ArgumentException>(() => FrameBenchmark.Read(csv, double.NaN, 5));
+
+    File.WriteAllText(csv, "elapsed_s,dt_ms,draws\n2.500,1,0\n1.500,1,0\n");
+    Reject<InvalidDataException>(() => FrameBenchmark.Read(csv, 0, 5));
+    Console.WriteLine("Launcher tuning and frame benchmark checks passed.");
+}
+finally
+{
+    root.Delete(recursive: true);
+}
+
+static void Require(bool passed, string check)
+{
+    if (!passed)
+        throw new InvalidOperationException($"Check failed: {check}");
+}
+
+static void Reject<T>(Action action) where T : Exception
+{
+    try { action(); }
+    catch (T) { return; }
+    throw new InvalidOperationException($"Expected {typeof(T).Name}.");
+}

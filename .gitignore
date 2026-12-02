@@ -12,10 +12,14 @@
 /tests/fixtures/*/target/
 /tools/launcher/bin/
 /tools/launcher/obj/
+/tests/launcher/bin/
+/tests/launcher/obj/
 /dist/
 
 # Local configuration (contains paths to YOUR files)
 /jaxe.toml
+/jaxe-tuning.json
+/logs/
 
 # Places people tend to drop data into. Keep data outside the repo instead.
 /game/

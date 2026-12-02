@@ -6,4 +6,6 @@ Download: [Releases](https://github.com/eikkapine/jaxe/releases). Unzip, run `ja
 
 NVIDIA cards: the [`main` branch](https://github.com/eikkapine/jaxe).
 
+[Jaxe-Tuning v0.1 engineering log](ENGINEERING_LOG.md)
+
 Licensed under GPL-3.0, see [LICENSE](LICENSE).

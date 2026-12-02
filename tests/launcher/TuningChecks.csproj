@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../tools/launcher/Services/TuningProfiles.cs" Link="TuningProfiles.cs" />
+    <Compile Include="../../tools/launcher/Services/FrameBenchmark.cs" Link="FrameBenchmark.cs" />
+  </ItemGroup>
+</Project>
