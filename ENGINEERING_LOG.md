@@ -89,6 +89,14 @@ Experimental resolution, renderer and scale controls require matching title byte
 
 Each run writes an engine CSV, trace log and JSON settings snapshot under `logs/benchmarks/`. CSV pacing starts when the presenter is created, can include occluded frames, flushes roughly every five seconds, and may restart if the presenter is recreated. Windowed comparisons reject a capture that does not cover the full requested period. The recorded FPS reflects present pacing with launcher frame generation disabled. There is no controlled playback, scoring for image quality or target GPU measurement in CI.
 
+## Experimental Direct Uploads
+
+In **Advanced Tuning**, edit RX 6800 Balanced as Custom to compare **Direct Uploads (Resizable BAR)** at 1440p. **Default** leaves `JAXE_WINDOWS_BAR_MB` unset and uses the engine's VRAM policy. **Off** sets it to 0. **1 GiB** sets it to 1024 MiB. The cap applies to CPU-mapped title upload windows. The engine still checks D3D12 GPU upload heap support and available VRAM before allocating. Named profiles retain their prior behavior. [Launcher options](tools/launcher/Services/TuningProfiles.cs) · [Allocation and fallback](crates/jaxe-gpu/src/shadow.rs)
+
+Record one run with **Off**, then one with **1 GiB**, changing only this control. The benchmark JSON records an explicit cap. In the engine trace, `direct upload window budget` reports the resolved cap when the path is considered, `card memory the CPU maps` reports driver support when queried, and `direct uploads active` confirms that the engine installed its first mapped title window. Compare native FPS and p95/p99 frame times with warm caches. RX 6800 performance remains unmeasured. [Capability check](crates/jaxe-gpu/src/host.rs) · [SandBar reference](https://github.com/SandBar-developer/VIctory-SandBar/blob/a4f4ee3133217e17bee54a1f1215e6e7ce7a8a13/docs/memory.md)
+
+The Direct Uploads regression checks, Windows x64 launcher publish, Windows-target Rust diagnostics cross-check and staged asset policy passed. Native GPU upload heap activation still needs a run on Windows with the target adapter.
+
 ## Verification and blockers
 
 | Check | Result |

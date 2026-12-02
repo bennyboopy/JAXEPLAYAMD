@@ -650,8 +650,8 @@ fn window_card_for(size: u64) -> Option<ID3D12Resource> {
 }
 
 /// The most bytes of windows outside buffers that lie in the card's memory
-/// and are filled by the CPU through the bus (`JAXE_WINDOWS_BAR_MB`; 0, the
-/// default, none): one buffer (`D3D12_HEAP_TYPE_GPU_UPLOAD`), no CPU's side, no
+/// and are filled by the CPU through the bus (`JAXE_WINDOWS_BAR_MB`; 0 disables
+/// it, unset follows the VRAM policy): one buffer (`D3D12_HEAP_TYPE_GPU_UPLOAD`), no CPU's side, no
 /// copy to send and no list of changes, unlike [`window_card_most`]. The CPU
 /// only writes them, as no shader is declared to write a window; if one were,
 /// its snapshot and compare would read through the bus, right but slow. In a
@@ -663,9 +663,10 @@ fn window_card_for(size: u64) -> Option<ID3D12Resource> {
 fn window_mapped_most() -> u64 {
     static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *MOST.get_or_init(|| {
-        crate::residency::env_override_u64("JAXE_WINDOWS_BAR_MB")
-            .unwrap_or_else(|| crate::residency::vram_policy().windows_bar_mb)
-            << 20
+        let override_mib = crate::residency::env_override_u64("JAXE_WINDOWS_BAR_MB");
+        let limit_mib = override_mib.unwrap_or_else(|| crate::residency::vram_policy().windows_bar_mb);
+        tracing::info!(limit_mib, explicit_override = override_mib.is_some(), "direct upload window budget");
+        limit_mib << 20
     })
 }
 
@@ -6496,6 +6497,13 @@ fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Sha
         }
         note(&shadow);
         map.insert((start, len), shadow.clone());
+        drop(map);
+        if shadow.mapped {
+            static LOGGED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+            LOGGED.get_or_init(|| {
+                tracing::info!(size_bytes = len, "direct uploads active: first title window backed by a D3D12 GPU upload heap");
+            });
+        }
         Some(shadow)
     };
     // In place, if asked for and the window's memory can be opened: the

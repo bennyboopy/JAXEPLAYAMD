@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace JaxeLauncher.Services;
 
 internal sealed record TuningSettings(int Version, string Profile, Dictionary<string, string> Custom);
-internal sealed record TuningOption(string Key, string Label, string Evidence, string[] Values);
+internal sealed record TuningOption(string Key, string Label, string Evidence, string[] Values, string[]? ValueLabels = null);
 
 internal static class TuningProfiles
 {
@@ -37,6 +37,9 @@ internal static class TuningProfiles
         new("JAXE_LIBRARY", "Host pipeline cache", "Verified D3D12 pipeline library switch.", ["0", "1"]),
         new("JAXE_PIPELINE_BOOK", "Record pipelines for Warm Shaders", "Verified engine switch. The warm command consumes the pipeline book.", ["0", "1"]),
         new("JAXE_THIN_THREADS", "Command-list translation workers", "Verified engine switch. An explicit count enables parallel translation.", ["2", "4", "6", "8", "12", "16"]),
+        new("JAXE_WINDOWS_BAR_MB", "Direct Uploads (Resizable BAR)",
+            "Experimental. Default uses the engine's VRAM policy. Off disables mapped upload windows. 1 GiB sets a cap and requires D3D12 GPU upload heap support. Check the run log for actual use.",
+            ["0", "1024"], ["Off", "1 GiB"]),
         new("JAXE_UP_QUEUE", "Asynchronous upload copy queue", "Experimental. GPU and workload determine the effect.", ["0", "1"]),
         new("JAXE_UPLOAD_AHEAD", "Upload ahead of first draw", "Experimental. GPU and workload determine the effect.", ["0", "1"])
     ];

@@ -25,9 +25,10 @@ public partial class MainWindow
             var control = new ComboBox { Margin = new Thickness(0, 0, 0, 2), SelectedValuePath = "Tag" };
             control.Items.Add(new ComboBoxItem { Content = "Default", Tag = "" });
             bool toggle = option.Values.SequenceEqual(new[] { "0", "1" });
-            foreach (var value in option.Values)
+            for (int i = 0; i < option.Values.Length; i++)
             {
-                var label = toggle ? (value == "1" ? "On" : "Off") : value;
+                var value = option.Values[i];
+                var label = option.ValueLabels?[i] ?? (toggle ? (value == "1" ? "On" : "Off") : value);
                 control.Items.Add(new ComboBoxItem { Content = label, Tag = value });
             }
             System.Windows.Automation.AutomationProperties.SetName(control, option.Label);

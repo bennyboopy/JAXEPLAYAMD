@@ -25,9 +25,21 @@ try
     Require(!TuningProfiles.BuildEnvironment(root.FullName, "title", upstream).ContainsKey("JAXE_RENDER_SCALE"),
         "upstream launches without tuning overrides");
 
+    const string directUploads = "JAXE_WINDOWS_BAR_MB";
+    Require(!env.ContainsKey(directUploads), "default direct uploads use engine policy");
+    foreach (var limit in new[] { "0", "1024" })
+    {
+        var uploadProfile = custom with { Custom = new(custom.Custom) { [directUploads] = limit } };
+        TuningProfiles.Save(profilePath, uploadProfile);
+        var uploadEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", TuningProfiles.Load(profilePath));
+        Require(uploadEnv[directUploads] == limit, "direct upload cap persists and reaches runtime");
+    }
+    TuningProfiles.Save(profilePath, upstream);
+
     foreach (var values in new Dictionary<string, string>[]
     {
         new() { ["JAXE_LOG_FILE"] = "arbitrary" },
+        new() { [directUploads] = "2048" },
         new() { ["JAXE_TEXTURE_MAX"] = "unexpected" },
         new() { ["JAXE_RENDER_SCALE"] = "0.75" },
         new() { [TuningProfiles.Console] = "series-s", ["JAXE_UPSCALER"] = "7", ["JAXE_FFX_SCALE"] = "0.5" },
