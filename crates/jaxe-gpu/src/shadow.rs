@@ -660,14 +660,36 @@ fn window_card_for(size: u64) -> Option<ID3D12Resource> {
 ///
 /// Windows go there while a fifth of the card's budget is free, as with
 /// [`window_room_for`], which this comes before.
-fn window_mapped_most() -> u64 {
-    static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *MOST.get_or_init(|| {
-        let override_mib = crate::residency::env_override_u64("JAXE_WINDOWS_BAR_MB");
-        let limit_mib = override_mib.unwrap_or_else(|| crate::residency::vram_policy().windows_bar_mb);
-        tracing::info!(limit_mib, explicit_override = override_mib.is_some(), "direct upload window budget");
-        limit_mib << 20
+fn window_mapped_policy() -> (u64, bool) {
+    static POLICY: std::sync::OnceLock<(u64, bool)> = std::sync::OnceLock::new();
+    *POLICY.get_or_init(|| {
+        let setting = std::env::var("JAXE_WINDOWS_BAR_MB").ok();
+        let adaptive = setting
+            .as_deref()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("adaptive"));
+        let override_mib = setting.as_deref().and_then(|value| value.trim().parse::<u64>().ok());
+        let limit_mib = if adaptive {
+            1024
+        } else {
+            override_mib.unwrap_or_else(|| crate::residency::vram_policy().windows_bar_mb)
+        };
+        tracing::info!(limit_mib, adaptive, explicit_override = adaptive || override_mib.is_some(), "direct upload window budget");
+        (limit_mib << 20, adaptive)
     })
+}
+
+/// Reserve most of the headroom below the VRAM pressure line for other resources.
+fn adaptive_window_limit(cap: u64, pressure_line: u64, used: u64) -> u64 {
+    cap.min(pressure_line.saturating_sub(used) / 4)
+}
+
+#[cfg(test)]
+#[test]
+fn adaptive_windows_follow_headroom() {
+    let gib = 1 << 30;
+    assert_eq!(adaptive_window_limit(gib, 12 * gib, 6 * gib), gib);
+    assert_eq!(adaptive_window_limit(gib, 12 * gib, 11 * gib), gib / 4);
+    assert_eq!(adaptive_window_limit(gib, 12 * gib, 13 * gib), 0);
 }
 
 /// How full the card may be (percent of its budget) for a window to go into
@@ -691,7 +713,7 @@ static WINDOW_MAPPED_BYTES: AtomicU64 = AtomicU64::new(0);
 /// A buffer for a window of `size` bytes in card memory the CPU maps, if it is
 /// to be there ([`window_mapped_most`]).
 fn window_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
-    let most = window_mapped_most();
+    let (mut most, adaptive) = window_mapped_policy();
     if most == 0 {
         return None;
     }
@@ -699,15 +721,22 @@ fn window_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
     // `JAXE_WINDOWS_BAR_PERCENT` (50 to 97; unset: 80): how full the card
     // may be for a window to go there. Windows are read every frame; the
     // texture cache that keeps the card near its line is not.
-    if let Some([budget, used, ..]) = host.video_memory()
-        && used + size > budget / 100 * window_card_line(windows_bar_percent())
-    {
+    if let Some([budget, used, ..]) = host.video_memory() {
+        let pressure_line = budget / 100 * window_card_line(windows_bar_percent());
+        if used.saturating_add(size) > pressure_line {
+            return None;
+        }
+        if adaptive {
+            most = adaptive_window_limit(most, pressure_line, used);
+        }
+    } else if adaptive {
         return None;
     }
-    if WINDOW_MAPPED_BYTES.fetch_add(size, Ordering::Relaxed) + size > most {
-        WINDOW_MAPPED_BYTES.fetch_sub(size, Ordering::Relaxed);
-        return None;
-    }
+    WINDOW_MAPPED_BYTES
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
+            live.checked_add(size).filter(|&total| total <= most)
+        })
+        .ok()?;
     let made = host.mapped_card_buffer(size, true);
     if made.is_none() {
         WINDOW_MAPPED_BYTES.fetch_sub(size, Ordering::Relaxed);

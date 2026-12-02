@@ -34,7 +34,13 @@ try
     var balancedEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", upstream with { Profile = TuningProfiles.Balanced });
     Require(presetEnv.OrderBy(pair => pair.Key).SequenceEqual(balancedEnv.OrderBy(pair => pair.Key)),
         "direct uploads preset otherwise matches balanced");
-    foreach (var limit in new[] { "0", "1024" })
+    var adaptive = upstream with { Profile = TuningProfiles.AdaptiveUploads };
+    TuningProfiles.Save(profilePath, adaptive);
+    var adaptiveEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", TuningProfiles.Load(profilePath));
+    Require(adaptiveEnv.Remove(directUploads, out var mode) && mode == "adaptive", "adaptive upload preset");
+    Require(adaptiveEnv.OrderBy(pair => pair.Key).SequenceEqual(balancedEnv.OrderBy(pair => pair.Key)),
+        "adaptive preset otherwise matches balanced");
+    foreach (var limit in new[] { "0", "1024", "adaptive" })
     {
         var uploadProfile = custom with { Custom = new(custom.Custom) { [directUploads] = limit } };
         TuningProfiles.Save(profilePath, uploadProfile);

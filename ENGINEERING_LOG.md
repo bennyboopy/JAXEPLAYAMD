@@ -74,6 +74,7 @@ On first run, save the title executable in the setup wizard, even if it reports 
 | Upstream Default | CLI default Series X with tuning variables unset | Baseline for comparison and recovery |
 | RX 6800 Balanced | Series S, 2560×1440, title upscaler, 2048 px streamed mip cap, 4 pipeline and 8 translation workers, pipeline book | Test sharper output and eligible textures while retaining the Series S workload. The fixed cap bypasses the adaptive cap and may increase VRAM pressure. |
 | RX 6800 Direct Uploads (Experimental) | RX 6800 Balanced settings plus a 1 GiB mapped upload window cap | Optional quick setup from Home |
+| RX 6800 Adaptive Direct Uploads (Experimental) | RX 6800 Balanced settings plus adaptive mapped upload windows | Compare against the fixed cap with the same 1440p settings |
 | Maximum Quality | Series X, 2560×1440, title upscaler at 1.0 internal scale, 4096 px streamed mip cap, pipeline book | Higher image quality target with a likely performance cost |
 | Maximum Performance | Series S, 1920×1080, title upscaler, 1024 px streamed mip cap, 4 pipeline and 8 translation workers, upload copy queue, upload ahead, pipeline book | Lower pixel workload with experimental transfers. Compare against Balanced to verify scene-specific effects. |
 | Custom | Only explicitly chosen advanced overrides | Use **Edit as Custom** to start from a named preset |
@@ -97,6 +98,12 @@ In **Advanced Tuning**, edit RX 6800 Balanced as Custom to compare **Direct Uplo
 Record one run with **Off**, then one with **1 GiB**, changing only this control. The benchmark JSON records an explicit cap. In the engine trace, `direct upload window budget` reports the resolved cap when the path is considered, `card memory the CPU maps` reports driver support when queried, and `direct uploads active` confirms that the engine installed its first mapped title window. Compare native FPS and p95/p99 frame times with warm caches. RX 6800 performance remains unmeasured. [Capability check](crates/jaxe-gpu/src/host.rs) · [SandBar reference](https://github.com/SandBar-developer/VIctory-SandBar/blob/a4f4ee3133217e17bee54a1f1215e6e7ce7a8a13/docs/memory.md)
 
 The Direct Uploads regression checks, Windows x64 launcher publish, Windows-target Rust diagnostics cross-check and staged asset policy passed. Native GPU upload heap activation still needs a run on Windows with the target adapter.
+
+### Adaptive Direct Uploads
+
+Select **RX 6800 Adaptive Direct Uploads (Experimental)** in the Home preset menu, or choose **Adaptive** for Direct Uploads in Custom. The launcher sets `JAXE_WINDOWS_BAR_MB=adaptive`. Each new eligible title window uses the current driver-reported local VRAM usage and budget to calculate a live mapped-window cap. The cap is the smaller of 1 GiB and one quarter of the unused space below the existing VRAM pressure line. The allocator uses its existing fallback when the live allocation total would exceed that cap, the budget sample is unavailable, or the GPU upload heap allocation fails. Existing buffers keep their backing and use their existing lifetime and synchronization rules. [Allocation policy](crates/jaxe-gpu/src/shadow.rs)
+
+Compare the adaptive preset against the fixed 1 GiB preset using matching 1440p recordings. The engine logs `adaptive=true` with the configured ceiling and `direct uploads active` if a mapped window is installed. These runs are needed to establish the impact on the RX 6800.
 
 ## Verification and blockers
 

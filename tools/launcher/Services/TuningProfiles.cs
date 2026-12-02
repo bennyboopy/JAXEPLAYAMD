@@ -13,12 +13,13 @@ internal static class TuningProfiles
     public const string Upstream = "Upstream Default";
     public const string Balanced = "RX 6800 Balanced";
     public const string DirectUploads = "RX 6800 Direct Uploads (Experimental)";
+    public const string AdaptiveUploads = "RX 6800 Adaptive Direct Uploads (Experimental)";
     public const string Quality = "Maximum Quality";
     public const string Performance = "Maximum Performance";
     public const string Custom = "Custom";
     public const string Console = "console";
 
-    public static readonly string[] Names = [Legacy, Upstream, Balanced, DirectUploads, Quality, Performance, Custom];
+    public static readonly string[] Names = [Legacy, Upstream, Balanced, DirectUploads, AdaptiveUploads, Quality, Performance, Custom];
 
     public static readonly TuningOption[] Options =
     [
@@ -39,8 +40,8 @@ internal static class TuningProfiles
         new("JAXE_PIPELINE_BOOK", "Record pipelines for Warm Shaders", "Verified engine switch. The warm command consumes the pipeline book.", ["0", "1"]),
         new("JAXE_THIN_THREADS", "Command-list translation workers", "Verified engine switch. An explicit count enables parallel translation.", ["2", "4", "6", "8", "12", "16"]),
         new("JAXE_WINDOWS_BAR_MB", "Direct Uploads (Resizable BAR)",
-            "Experimental. Default uses the engine's VRAM policy. Off disables mapped upload windows. 1 GiB sets a cap and requires D3D12 GPU upload heap support. Check the run log for actual use.",
-            ["0", "1024"], ["Off", "1 GiB"]),
+            "Experimental. Default uses the engine's VRAM policy. Off disables mapped upload windows. 1 GiB sets a cap and requires D3D12 GPU upload heap support. Adaptive adjusts new allocations to current VRAM headroom. Check the run log for actual use.",
+            ["0", "1024", "adaptive"], ["Off", "1 GiB", "Adaptive"]),
         new("JAXE_UP_QUEUE", "Asynchronous upload copy queue", "Experimental. GPU and workload determine the effect.", ["0", "1"]),
         new("JAXE_UPLOAD_AHEAD", "Upload ahead of first draw", "Experimental. GPU and workload determine the effect.", ["0", "1"])
     ];
@@ -56,7 +57,7 @@ internal static class TuningProfiles
     public static Dictionary<string, string> Effective(string profile, Dictionary<string, string> custom) =>
         profile switch
         {
-            Balanced or DirectUploads => BalancedSettings(profile == DirectUploads),
+            Balanced or DirectUploads or AdaptiveUploads => BalancedSettings(profile),
             Quality => new()
             {
                 [Console] = "series-x", ["JAXE_OUTPUT"] = "2560x1440",
@@ -74,7 +75,7 @@ internal static class TuningProfiles
             _ => []
         };
 
-    private static Dictionary<string, string> BalancedSettings(bool directUploads)
+    private static Dictionary<string, string> BalancedSettings(string profile)
     {
         var settings = new Dictionary<string, string>
         {
@@ -82,8 +83,10 @@ internal static class TuningProfiles
             ["JAXE_UPSCALER"] = "6", ["JAXE_TEXTURE_MAX"] = "2048", ["JAXE_PIPELINE_WORKERS"] = "4",
             ["JAXE_THIN_THREADS"] = "8", ["JAXE_PIPELINE_BOOK"] = "1"
         };
-        if (directUploads)
+        if (profile == DirectUploads)
             settings["JAXE_WINDOWS_BAR_MB"] = "1024";
+        if (profile == AdaptiveUploads)
+            settings["JAXE_WINDOWS_BAR_MB"] = "adaptive";
         return settings;
     }
 
