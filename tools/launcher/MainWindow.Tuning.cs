@@ -131,6 +131,18 @@ public partial class MainWindow
     private void ApplyTuning_Click(object sender, RoutedEventArgs e) =>
         RunTuningAction(() => SaveAndApplyTuning(SelectedTuning()));
 
+    private void UseDirectUploads_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            SaveAndApplyTuning(_tuning with { Profile = TuningProfiles.DirectUploads });
+        }
+        catch (Exception ex)
+        {
+            TxtLaunchStatus.Text = $"Could not apply the Direct Uploads profile. {ex.Message}";
+        }
+    }
+
     private void RestoreTuning_Click(object sender, RoutedEventArgs e) =>
         RunTuningAction(() => SaveAndApplyTuning(_tuning with { Profile = TuningProfiles.Upstream }));
 

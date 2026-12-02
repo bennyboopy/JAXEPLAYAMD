@@ -12,12 +12,13 @@ internal static class TuningProfiles
     public const string Legacy = "Existing launcher settings";
     public const string Upstream = "Upstream Default";
     public const string Balanced = "RX 6800 Balanced";
+    public const string DirectUploads = "RX 6800 Direct Uploads (Experimental)";
     public const string Quality = "Maximum Quality";
     public const string Performance = "Maximum Performance";
     public const string Custom = "Custom";
     public const string Console = "console";
 
-    public static readonly string[] Names = [Legacy, Upstream, Balanced, Quality, Performance, Custom];
+    public static readonly string[] Names = [Legacy, Upstream, Balanced, DirectUploads, Quality, Performance, Custom];
 
     public static readonly TuningOption[] Options =
     [
@@ -55,12 +56,7 @@ internal static class TuningProfiles
     public static Dictionary<string, string> Effective(string profile, Dictionary<string, string> custom) =>
         profile switch
         {
-            Balanced => new()
-            {
-                [Console] = "series-s", ["JAXE_OUTPUT"] = "2560x1440",
-                ["JAXE_UPSCALER"] = "6", ["JAXE_TEXTURE_MAX"] = "2048", ["JAXE_PIPELINE_WORKERS"] = "4",
-                ["JAXE_THIN_THREADS"] = "8", ["JAXE_PIPELINE_BOOK"] = "1"
-            },
+            Balanced or DirectUploads => BalancedSettings(profile == DirectUploads),
             Quality => new()
             {
                 [Console] = "series-x", ["JAXE_OUTPUT"] = "2560x1440",
@@ -77,6 +73,19 @@ internal static class TuningProfiles
             Custom => new(custom),
             _ => []
         };
+
+    private static Dictionary<string, string> BalancedSettings(bool directUploads)
+    {
+        var settings = new Dictionary<string, string>
+        {
+            [Console] = "series-s", ["JAXE_OUTPUT"] = "2560x1440",
+            ["JAXE_UPSCALER"] = "6", ["JAXE_TEXTURE_MAX"] = "2048", ["JAXE_PIPELINE_WORKERS"] = "4",
+            ["JAXE_THIN_THREADS"] = "8", ["JAXE_PIPELINE_BOOK"] = "1"
+        };
+        if (directUploads)
+            settings["JAXE_WINDOWS_BAR_MB"] = "1024";
+        return settings;
+    }
 
     public static TuningSettings Load(string path)
     {

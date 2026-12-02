@@ -27,6 +27,13 @@ try
 
     const string directUploads = "JAXE_WINDOWS_BAR_MB";
     Require(!env.ContainsKey(directUploads), "default direct uploads use engine policy");
+    var directPreset = upstream with { Profile = TuningProfiles.DirectUploads };
+    TuningProfiles.Save(profilePath, directPreset);
+    var presetEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", TuningProfiles.Load(profilePath));
+    Require(presetEnv.Remove(directUploads, out var cap) && cap == "1024", "direct uploads preset cap");
+    var balancedEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", upstream with { Profile = TuningProfiles.Balanced });
+    Require(presetEnv.OrderBy(pair => pair.Key).SequenceEqual(balancedEnv.OrderBy(pair => pair.Key)),
+        "direct uploads preset otherwise matches balanced");
     foreach (var limit in new[] { "0", "1024" })
     {
         var uploadProfile = custom with { Custom = new(custom.Custom) { [directUploads] = limit } };

@@ -69,6 +69,9 @@
                                Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                     <TextBlock x:Name="TxtActiveTuning" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <Button Content="Use RX 6800 Direct Uploads (Experimental)" Click="UseDirectUploads_Click"
+                            Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12"
+                            ToolTip="Apply the 1440p RX 6800 profile with a 1 GiB mapped upload window cap."/>
                     <!-- Hardware / Preflight Banner -->
                     <Border x:Name="CardHwBanner" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                         <DockPanel>
