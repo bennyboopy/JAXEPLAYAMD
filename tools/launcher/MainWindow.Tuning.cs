@@ -57,6 +57,7 @@ public partial class MainWindow
         }
 
         _customTuningDraft = new(_tuning.Custom);
+        CmbHomePreset.ItemsSource = TuningProfiles.Names;
         CmbTuningProfile.ItemsSource = TuningProfiles.Names;
         CmbTuningProfile.SelectedItem = _tuning.Profile;
         ShowActiveTuning();
@@ -123,23 +124,32 @@ public partial class MainWindow
 
     private void ShowActiveTuning()
     {
-        TxtActiveTuning.Text = _tuning.Profile == TuningProfiles.Legacy
-            ? ""
-            : $"Active tuning profile: {_tuning.Profile}. To use the Home profile, frame generation, intro and customizer selections, apply Existing launcher settings in Advanced Tuning.";
+        CmbHomePreset.SelectedItem = _tuning.Profile;
+        bool legacy = _tuning.Profile == TuningProfiles.Legacy;
+        CmbProfile.IsEnabled = legacy;
+        ChkFrameGen.IsEnabled = legacy;
+        ChkSkipIntro.IsEnabled = legacy;
+        TxtActiveTuning.Text = legacy
+            ? "Uses the performance profile and existing customizer."
+            : "Choose Existing launcher settings to use the performance profile, frame generation and intro controls below.";
     }
 
     private void ApplyTuning_Click(object sender, RoutedEventArgs e) =>
         RunTuningAction(() => SaveAndApplyTuning(SelectedTuning()));
 
-    private void UseDirectUploads_Click(object sender, RoutedEventArgs e)
+    private void HomePreset_Changed(object sender, SelectionChangedEventArgs e)
     {
+        if (CmbHomePreset.SelectedItem is not string profile || profile == _tuning.Profile)
+            return;
+
         try
         {
-            SaveAndApplyTuning(_tuning with { Profile = TuningProfiles.DirectUploads });
+            SaveAndApplyTuning(_tuning with { Profile = profile });
         }
         catch (Exception ex)
         {
-            TxtLaunchStatus.Text = $"Could not apply the Direct Uploads profile. {ex.Message}";
+            ShowActiveTuning();
+            TxtActiveTuning.Text = $"Could not change the launch preset. {ex.Message}";
         }
     }
 

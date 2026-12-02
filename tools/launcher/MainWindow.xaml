@@ -68,10 +68,12 @@
                     <TextBlock Text="Always launch from here — never run the game executable directly. Reference (RX 9060 XT + 7800X3D): ~31 FPS native, 62-63 FPS with frame generation."
                                Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
-                    <TextBlock x:Name="TxtActiveTuning" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                    <Button Content="Use RX 6800 Direct Uploads (Experimental)" Click="UseDirectUploads_Click"
-                            Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12"
-                            ToolTip="Apply the 1440p RX 6800 profile with a 1 GiB mapped upload window cap."/>
+                    <Label Content="_Launch preset" Target="{Binding ElementName=CmbHomePreset}"
+                           Foreground="{StaticResource TextPrimary}"/>
+                    <ComboBox x:Name="CmbHomePreset" SelectionChanged="HomePreset_Changed" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="TxtActiveTuning" TextWrapping="Wrap" Margin="0,0,0,12"
+                               AutomationProperties.LiveSetting="Polite"/>
+
                     <!-- Hardware / Preflight Banner -->
                     <Border x:Name="CardHwBanner" Style="{StaticResource CardBorder}" Margin="0,0,0,16">
                         <DockPanel>
