@@ -1,0 +1,42 @@
+name: Publish JaxePlay AMD Preview 1
+
+on:
+  push:
+    branches: [release-once/v0.1.0-preview.1]
+    paths: [.github/workflows/publish-preview-1.yml]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'bennyboopy/JAXEPLAYAMD' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download, verify and publish the existing Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip=jaxe-tuning-v0.1-windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15713186552/zip" > "$zip"
+          echo "a380a9dca8e104383909fd158992250b483ec591ac906e5387e0d0721861bccb  $zip" | sha256sum --check
+          cat > release-notes.md <<'RELEASE_NOTES'
+          Windows 11 x64 preview of JaxePlay AMD with the Jaxe-Tuning launcher. The package includes the runtime, launcher and GPL license.
+
+          1. Install the .NET 8 Desktop Runtime for x64 if needed.
+          2. Extract the ZIP and open `jaxe Launcher.exe`.
+          3. Select your local title executable in setup and choose a launch preset. RX 6800 Balanced provides the 1440p starting point. The Direct Uploads presets are experimental.
+
+          The Windows build, Clippy and default tests passed. One diagnostics-only upload-range assertion failed. GPU performance still needs testing on the target hardware.
+
+          Built from `50a68ed`. [Windows CI results](https://github.com/bennyboopy/JAXEPLAYAMD/actions/runs/47094163673)
+          RELEASE_NOTES
+          gh release create v0.1.0-preview.1 "$zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target 50a68ed75c5be549a1d2be7904b3cf3b8d998540 \
+            --title 'JaxePlay AMD v0.1.0 Preview 1' --prerelease --notes-file release-notes.md
