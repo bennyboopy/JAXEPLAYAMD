@@ -1,0 +1,43 @@
+name: Publish JaxePlay AMD v0.2
+
+on:
+  push:
+    branches: [release-once/v0.2]
+    paths: [.github/workflows/publish-v0.2.yml]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'bennyboopy/JAXEPLAYAMD' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download, verify and publish the existing Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip=jaxeplayamd-v0.2-windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15747918598/zip" > "$zip"
+          echo "e755115a59c6ee00dcbf6c0e06b468ca7a831ecffb46e3d7b75aecb8ba76a764  $zip" | sha256sum --check
+          cat > release-notes.md <<'RELEASE_NOTES'
+          Windows 11 x64 package with the Jaxe-Tuning launcher. Install the .NET 8 Desktop Runtime (x64), extract the ZIP, open `jaxe Launcher.exe`, and select your local title executable.
+
+          - Resource and pipeline telemetry with upload, readback, and fence-wait measurements
+          - History-based Resizable BAR placement for recreated upload windows
+          - Reuse of completed relay readback ranges and isolated batches for waiting texture uploads
+          - Corrected diagnostics coverage for coalesced uploads
+
+          The new resource controls are opt-in under Advanced Tuning → Custom. Native Windows build, Clippy, default tests, and diagnostics tests all passed. RX 6800 performance gains remain unmeasured. The launcher retains its existing Jaxe-Tuning v0.1 label.
+
+          Built from `d94c396`. [Windows CI results](https://github.com/bennyboopy/JAXEPLAYAMD/actions/runs/47149933836)
+          RELEASE_NOTES
+          gh release create v0.2 "$zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target d94c396396ccb4d420ba400e168b5e4233b333fa \
+            --title 'JaxePlay AMD v0.2' --notes-file release-notes.md
