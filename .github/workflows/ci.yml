@@ -63,7 +63,9 @@ jobs:
           dotnet-version: 8.0.x
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Build Windows runtime
+      - name: Build Windows 11 runtime
+        env:
+          JAXE_ALLOW_INBOX_D3D12: '1'
         run: cargo build -p jaxe --release --locked
       - name: Smoke-test runtime CLI
         run: ./target/release/jaxe.exe run --help

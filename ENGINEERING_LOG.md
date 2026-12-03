@@ -4,6 +4,8 @@
 
 The six tuning commits were ported onto upstream AMD commit `3592b6a07c2c2a13ec714b74f5cf76fb851e1174`. The AMD branch includes the full WPF launcher from the original tuning branch alongside AMD’s existing Windows Forms launcher. The AMD texture test keeps its upstream resource lifetime guard. Windows CI also runs on pushes to `amd`. The original audit and its build results below describe the initial tuning branch. AMD adds `warm --import FOLDER` and omits the original installer and development launch scripts.
 
+GitHub Actions run 47007038848 identified three outdated switch entries, AMD compiler and Clippy warnings, and a release-build requirement to select a D3D12 runtime. The Windows 11 artifact now explicitly opts into the system D3D12 runtime. The documented-switch test and strict lint gates remain enabled.
+
 ## Baseline and scope
 
 - Fork baseline `a60ac13880928c61c1cc3013b07ae1781039bbc1` from `eikkapine/jaxe`. Target is Windows 11 x64, Ryzen 7 5700X3D, Radeon RX 6800 16 GB (RDNA2), DDR4 and a 2560×1440 display. System RAM capacity, driver version and the title build installed on the target are unverified.
@@ -180,7 +182,6 @@ Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAP
 | `JAXE_BVH_FENCES` | [jaxe-gpu/src/shader_cache.rs](crates/jaxe-gpu/src/shader_cache.rs) · [jaxe-shader/src/emit/mod.rs](crates/jaxe-shader/src/emit/mod.rs) |
 | `JAXE_BVH_QUARANTINE` | [jaxe-gpu/src/pipeline.rs](crates/jaxe-gpu/src/pipeline.rs) |
 | `JAXE_BVH_SIZES_WAIT` | [jaxe-gpu/src/memory.rs](crates/jaxe-gpu/src/memory.rs) |
-| `JAXE_BVH_SIZE_COPY` | [jaxe-gpu/src/memory.rs](crates/jaxe-gpu/src/memory.rs) |
 | `JAXE_BVH_TRACE` | [jaxe-gpu/src/memory.rs](crates/jaxe-gpu/src/memory.rs) |
 | `JAXE_CACHE_CORES` | [jaxe-gpu/src/cores.rs](crates/jaxe-gpu/src/cores.rs) · [jaxe-gpu/src/queue.rs](crates/jaxe-gpu/src/queue.rs) |
 | `JAXE_CACHE_DIR` | [jaxe/tests/translate_host_wave.rs](apps/jaxe/tests/translate_host_wave.rs) · [jaxe/tests/warm_bad.rs](apps/jaxe/tests/warm_bad.rs) · [jaxe-core/src/config.rs](crates/jaxe-core/src/config.rs) · [jaxe-hle/src/modules/xmem.rs](crates/jaxe-hle/src/modules/xmem.rs) |
@@ -448,14 +449,12 @@ Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAP
 | `JAXE_REFRESH_FRONT` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) |
 | `JAXE_REF_PS` | [jaxe-shader/src/emit/mod.rs](crates/jaxe-shader/src/emit/mod.rs) |
 | `JAXE_REF_VS` | [jaxe-shader/src/emit/mod.rs](crates/jaxe-shader/src/emit/mod.rs) |
-| `JAXE_REHYDRATE_PREP` | [jaxe-hle/src/rehydrate_prep.rs](https://github.com/bennyboopy/jaxeplay/blob/a60ac13880928c61c1cc3013b07ae1781039bbc1/crates/jaxe-hle/src/rehydrate_prep.rs) |
 | `JAXE_RELAUNCHED_FROM` | [jaxe-hle/src/modules/lifecycle.rs](crates/jaxe-hle/src/modules/lifecycle.rs) |
 | `JAXE_RELAY` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) · [jaxe-gpu/src/shadow.rs](crates/jaxe-gpu/src/shadow.rs) |
 | `JAXE_RELAY_COPY` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) |
 | `JAXE_RENDER_SCALE` | [jaxe-loader/src/resolution.rs](crates/jaxe-loader/src/resolution.rs) |
 | `JAXE_REPLAY_GBV` | [jaxe-gpu/src/replay/play.rs](crates/jaxe-gpu/src/replay/play.rs) |
 | `JAXE_REPLAY_PEEK` | [jaxe-gpu/src/replay/play/diverge.rs](crates/jaxe-gpu/src/replay/play/diverge.rs) |
-| `JAXE_REPLAY_STEPWISE` | [jaxe-gpu/src/replay/play.rs](crates/jaxe-gpu/src/replay/play.rs) |
 | `JAXE_RESIDENCY` | [jaxe-gpu/src/residency.rs](crates/jaxe-gpu/src/residency.rs) |
 | `JAXE_RESIDENCY_LIMITED` | [jaxe-gpu/src/residency.rs](crates/jaxe-gpu/src/residency.rs) |
 | `JAXE_REUPLOAD_WHEN_FULL` | [jaxe-gpu/src/draw.rs](crates/jaxe-gpu/src/draw.rs) |

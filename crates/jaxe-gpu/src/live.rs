@@ -317,12 +317,13 @@ mod tests {
     fn cached_works_out_again_only_after_a_bump() {
         let cached = Cached::new();
         let mut calls = 0;
-        let mut at = |now, v| cached.at(now, || { calls += 1; v });
-        assert_eq!(at(0, 5), 5);
-        assert_eq!(at(0, 6), 5, "same generation: kept, as a OnceLock");
-        assert_eq!(at(1, 7), 7, "after a bump: worked out again");
-        assert_eq!(at(1, 8), 7);
-        drop(at);
+        {
+            let mut at = |now, v| cached.at(now, || { calls += 1; v });
+            assert_eq!(at(0, 5), 5);
+            assert_eq!(at(0, 6), 5, "same generation: kept, as a OnceLock");
+            assert_eq!(at(1, 7), 7, "after a bump: worked out again");
+            assert_eq!(at(1, 8), 7);
+        }
         assert_eq!(calls, 2);
         // Off (JAXE_LIVE unset in tests): the generation stays 0 whatever changes.
         assert_eq!(generation(), 0);
