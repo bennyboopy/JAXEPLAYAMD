@@ -56,6 +56,25 @@ try
         "upload priority survives import and enables its prerequisite");
     TuningProfiles.Save(profilePath, upstream);
 
+    var resourceProfile = custom with
+    {
+        Custom = new(custom.Custom)
+        {
+            ["JAXE_RESOURCE_CAPTURE"] = "1",
+            ["JAXE_RESOURCE_PLACEMENT"] = "1",
+            ["JAXE_LAND_SKIP"] = "1"
+        }
+    };
+    TuningProfiles.Save(profilePath, resourceProfile);
+    var resourceEnv = TuningProfiles.BuildEnvironment(root.FullName, "title", TuningProfiles.Load(profilePath));
+    Require(resourceEnv["JAXE_RESOURCE_CAPTURE"] == "1" && resourceEnv["JAXE_LAND_SKIP"] == "1"
+        && resourceEnv["JAXE_RESOURCE_PLACEMENT"] == "1" && resourceEnv[directUploads] == "adaptive",
+        "resource tuning persists and uses adaptive uploads by default");
+    resourceProfile.Custom[directUploads] = "0";
+    Require(TuningProfiles.BuildEnvironment(root.FullName, "title", resourceProfile)[directUploads] == "0",
+        "history placement respects explicitly disabled direct uploads");
+    TuningProfiles.Save(profilePath, upstream);
+
     foreach (var values in new Dictionary<string, string>[]
     {
         new() { ["JAXE_UPLOAD_PRIORITY"] = "1", ["JAXE_UPLOAD_AHEAD"] = "0" },

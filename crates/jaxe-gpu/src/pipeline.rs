@@ -590,6 +590,9 @@ pub(crate) fn host_pipeline<'a>(this: This) -> Option<&'a host::HostPipeline> {
         return None;
     }
     let p = pipeline(this);
+    if crate::resource_use::capture() {
+        crate::resource_use::pipeline(p.host.key_bytes());
+    }
     let cached = p.cached_host.load(std::sync::atomic::Ordering::Acquire);
     if cached > HOST_NEGATIVE {
         // SAFETY: `p.host` (`Arc<make::Pending>`) owns the `OnceLock<Option<HostPipeline>>`

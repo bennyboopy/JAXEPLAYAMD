@@ -42,6 +42,12 @@ internal static class TuningProfiles
         new("JAXE_WINDOWS_BAR_MB", "Direct Uploads (Resizable BAR)",
             "Experimental. Default uses the engine's VRAM policy. Off disables mapped upload windows. 1 GiB sets a cap and requires D3D12 GPU upload heap support. Adaptive adjusts new allocations to current VRAM headroom. Check the run log for actual use.",
             ["0", "1024", "adaptive"], ["Off", "1 GiB", "Adaptive"]),
+        new("JAXE_RESOURCE_CAPTURE", "Record resource and pipeline activity",
+            "Experimental. Adds resource transfer and pipeline request totals to the engine log.", ["0", "1"]),
+        new("JAXE_RESOURCE_PLACEMENT", "Choose upload placement from usage",
+            "Experimental. Reconsiders retired title windows when recreated. Uses Adaptive Direct Uploads when no cap is set.", ["0", "1"]),
+        new("JAXE_LAND_SKIP", "Reuse completed readback ranges",
+            "Experimental. Skip a relay readback when an earlier completed fetch covers the requested bytes.", ["0", "1"]),
         new("JAXE_UP_QUEUE", "Asynchronous upload copy queue", "Experimental. GPU and workload determine the effect.", ["0", "1"]),
         new("JAXE_UPLOAD_PRIORITY", "Prioritize texture uploads",
             "Experimental. On enables Upload Ahead and advances textures with a waiting draw list. Off keeps FIFO.", ["0", "1"]),
@@ -157,6 +163,8 @@ internal static class TuningProfiles
             env["JAXE_THIN"] = "1";
         if (env.GetValueOrDefault("JAXE_UPLOAD_PRIORITY") == "1")
             env["JAXE_UPLOAD_AHEAD"] = "1";
+        if (env.GetValueOrDefault("JAXE_RESOURCE_PLACEMENT") == "1")
+            env.TryAdd("JAXE_WINDOWS_BAR_MB", "adaptive");
         return env;
     }
 }

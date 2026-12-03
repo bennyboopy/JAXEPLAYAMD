@@ -472,8 +472,29 @@ pub(crate) fn jobs(pieces: &[(usize, usize)]) -> Vec<std::ops::Range<usize>> {
 /// whole, behind the flight that flags it, has nothing more of that flight.
 /// (Bytes left out of that merge, the title's that went up behind the
 /// fetch, went up behind that flight too, and stand over what it wrote.)
+struct FetchedBlock {
+    first: (usize, usize),
+    more: Vec<(usize, usize)>,
+}
+
+type FetchedRanges = std::collections::HashMap<(u64, usize), FetchedBlock>;
+
 #[derive(Default)]
-pub(crate) struct Had(Vec<(u64, std::collections::HashMap<(u64, usize), (usize, usize)>)>);
+pub(crate) struct Had(Vec<(u64, FetchedRanges)>);
+
+fn covers(ranges: impl Iterator<Item = (usize, usize)>, from: usize, to: usize) -> bool {
+    let mut covered = from;
+    for (start, end) in ranges {
+        if start > covered {
+            break;
+        }
+        covered = covered.max(end);
+        if covered >= to {
+            return true;
+        }
+    }
+    false
+}
 
 impl Had {
     /// Flights from the one behind which `fence` is signalled on are landed
@@ -485,13 +506,32 @@ impl Had {
     /// A fetch that ran behind every flight up to `fence` brought (copy,
     /// title address, bytes) `pieces`. They are merged before the next ask.
     pub(crate) fn fetched(&mut self, fence: u64, pieces: impl Iterator<Item = Piece>) {
-        let mut all = std::collections::HashMap::new();
+        self.record(fence, pieces, skip_on());
+    }
+
+    fn record(&mut self, fence: u64, pieces: impl Iterator<Item = Piece>, reuse: bool) {
+        use std::collections::hash_map::Entry;
+        let mut all = FetchedRanges::new();
         for (copy, at, len) in pieces {
-            // (Two parts of a block that do not touch: the longer one.)
-            let had = all.entry((copy, at / BLOCK)).or_insert((at, at + len));
-            if len > had.1 - had.0 {
-                *had = (at, at + len);
+            let range = (at, at + len);
+            match all.entry((copy, at / BLOCK)) {
+                Entry::Vacant(entry) => { entry.insert(FetchedBlock { first: range, more: Vec::new() }); }
+                Entry::Occupied(mut entry) => {
+                    let block = entry.get_mut();
+                    if reuse {
+                        let mut other = range;
+                        if other < block.first {
+                            std::mem::swap(&mut block.first, &mut other);
+                        }
+                        block.more.push(other);
+                    } else if len > block.first.1 - block.first.0 {
+                        block.first = range;
+                    }
+                }
             }
+        }
+        for block in all.values_mut() {
+            block.more.sort_unstable();
         }
         self.0.push((fence, all));
     }
@@ -500,9 +540,20 @@ impl Had {
     /// piece.
     pub(crate) fn holds(&self, fence: u64, (copy, at, len): Piece) -> bool {
         self.0.iter().any(|(behind, all)| {
-            *behind >= fence && all.get(&(copy, at / BLOCK)).is_some_and(|had| had.0 <= at && at + len <= had.1)
+            *behind >= fence && all.get(&(copy, at / BLOCK)).is_some_and(|block| covers(std::iter::once(block.first).chain(block.more.iter().copied()), at, at + len))
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn prior_fetch_coverage_respects_gaps_resources_and_fences() {
+    let mut had = Had::default();
+    had.record(7, [(1, 20, 10), (1, 10, 10), (1, 40, 10)].into_iter(), true);
+    assert!(had.holds(7, (1, 12, 17)));
+    assert!(!had.holds(7, (1, 12, 29)));
+    assert!(!had.holds(8, (1, 12, 17)));
+    assert!(!had.holds(7, (2, 12, 17)));
 }
 
 /// Whether a piece is put through a view of ours while the runtime changes

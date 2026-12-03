@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
 use crate::host::{HostList, host};
+use crate::resource_use::{self, Access, Placement};
 use crate::watch::PAGE;
 
 /// A title buffer's host copy.
@@ -3196,6 +3197,9 @@ fn spare_window(len: u64) -> Option<(ID3D12Resource, *mut u8)> {
 
 impl Drop for Shadow {
     fn drop(&mut self) {
+        if resource_use::tracking() {
+            resource_use::forget(self.id);
+        }
         if self.window
             && self.place.is_none()
             && self.card.is_none()
@@ -3763,6 +3767,9 @@ pub(crate) fn let_go_idle() {
         });
     }
     for shadow in gone {
+        if resource_use::tracking() {
+            resource_use::retire(shadow.id());
+        }
         LET_GO[0].fetch_add(1, Ordering::Relaxed);
         LET_GO[1].fetch_add(shadow.len, Ordering::Relaxed);
         // Nothing runs now and nothing names it: freed at once unless a
@@ -4038,6 +4045,9 @@ impl Shadow {
         // Dispatches declare the same ranges thousands of times.
         if pending.contains(&range) {
             return;
+        }
+        if self.window && resource_use::tracking() {
+            self.note_resource_use(Access::GpuWrite);
         }
         // In the card's memory: no snapshot. What shaders wrote is found on
         // the card (`Host::card_before` reads the declared ranges from the
@@ -4740,6 +4750,14 @@ impl Shadow {
     /// since it was last copied (all of it if the memory is not
     /// write-watched). Returns the bytes copied.
     pub(crate) fn update(&self, address: usize, len: usize) -> usize {
+        let bytes = self.update_contents(address, len);
+        if bytes != 0 && self.window && resource_use::tracking() {
+            self.note_resource_use(Access::Refresh(bytes as u64));
+        }
+        bytes
+    }
+
+    fn update_contents(&self, address: usize, len: usize) -> usize {
         let _census = crate::census::tag();
         // In place: the card reads title memory itself.
         if self.place.is_some() {
@@ -5289,6 +5307,21 @@ impl Shadow {
             unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), snapshot.as_mut_ptr().add(from), bytes.len()) };
         }
         self.changed(from, to);
+    }
+
+    pub(crate) fn note_resource_use(&self, access: Access) {
+        let backing = if self.mapped {
+            "mapped-vram"
+        } else if self.place.is_some() {
+            "in-place"
+        } else if self.card_direct() {
+            "local-direct"
+        } else if self.card.is_some() {
+            "shadowed"
+        } else {
+            "shared-memory"
+        };
+        resource_use::note(self.id, self.span(), backing, access);
     }
 
     /// Whether this card copy uses zero-staging direct VRAM mode (no CPU-side
@@ -6463,6 +6496,9 @@ fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Sha
         let now = crate::host::moment();
         if shadow.used.load(Ordering::Relaxed) != now {
             shadow.used.store(now, Ordering::Relaxed);
+            if resource_use::tracking() {
+                shadow.note_resource_use(Access::Read);
+            }
         }
         if shadow.asked[0].load(Ordering::Relaxed) > address {
             shadow.asked[0].fetch_min(address, Ordering::Relaxed);
@@ -6541,7 +6577,8 @@ fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Sha
         return finish(shadow);
     }
     // One buffer in the card's memory, filled by the CPU through the bus.
-    if let Some((buffer, data)) = window_mapped_for(len) {
+    let allow_mapped = !resource_use::adaptive() || resource_use::placement((start, len)) == Placement::Mapped;
+    if allow_mapped && let Some((buffer, data)) = window_mapped_for(len) {
         crate::host::name(&buffer, || format!("title memory {start:#x}+{len:#x} mapped on the card"));
         // SAFETY: a live buffer.
         let gpu = unsafe { buffer.GetGPUVirtualAddress() };

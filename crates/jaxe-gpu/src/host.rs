@@ -5728,6 +5728,9 @@ impl Host {
                             }
                         }
                         let bytes: u64 = ranges.iter().map(|&(a, b)| (b - a) as u64).sum();
+                        if crate::resource_use::capture() {
+                            shadow.note_resource_use(crate::resource_use::Access::Upload(bytes));
+                        }
                         crate::shadow::CARD_STATS[0].fetch_add(bytes, Ordering::Relaxed);
                         crate::shadow::CARD_STATS[1].fetch_add(ranges.len() as u64, Ordering::Relaxed);
                         #[cfg(feature = "diagnostics")]
@@ -6123,6 +6126,11 @@ impl Host {
         for (shadow, lo, hi, _) in &pieces {
             traffic::moved(traffic::FETCHED, shadow.span(), std::iter::once((*lo, *hi)));
         }
+        if crate::resource_use::tracking() {
+            for (shadow, lo, hi, _) in &pieces {
+                shadow.note_resource_use(crate::resource_use::Access::Readback((hi - lo) as u64));
+            }
+        }
         // The sends these flights ran behind, all a fetch on the copy queue
         // is known to have run behind.
         let behind = plans.iter().map(|p| p.0.sent_as).max().unwrap_or(0);
@@ -6191,7 +6199,9 @@ impl Host {
                     fence.SetEventOnCompletion(sent, event)?;
                     #[cfg(feature = "diagnostics")]
                     let _card = crate::timeline::card_wait(None);
+                    let wait = crate::resource_use::capture().then(std::time::Instant::now);
                     WaitForSingleObject(event, INFINITE);
+                    crate::resource_use::fetch_wait(wait);
                     fetchguard::fetched(sent);
                     return Ok(behind);
                 }
@@ -6207,7 +6217,9 @@ impl Host {
                 fence.SetEventOnCompletion(sent, event)?;
                 #[cfg(feature = "diagnostics")]
                 let _card = crate::timeline::card_wait(None);
+                let wait = crate::resource_use::capture().then(std::time::Instant::now);
                 WaitForSingleObject(event, INFINITE);
+                crate::resource_use::fetch_wait(wait);
                 Ok(after)
             })()
         };
@@ -11616,6 +11628,7 @@ impl Meter {
                     traffic::line(copy_stats_frames);
                     crate::copystat::log(copy_stats_frames);
                 }
+                crate::resource_use::log();
                 for (why, n) in drops.iter().take(40) {
                     tracing::info!(
                         "dropped {:.1}/frame without a host pipeline: {why}",

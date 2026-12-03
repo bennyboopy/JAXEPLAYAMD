@@ -121,6 +121,14 @@ In Advanced Tuning, edit a profile as Custom and set **Prioritize texture upload
 
 For A/B, enable **Upload ahead of first draw** in both recordings and change only **Prioritize texture uploads**. Use a repeatable streaming route and compare native FPS, p95 and p99 frame time, and texture pop-in. The trace reports priority overtakes and cumulative draw-list wait time when it emits Upload Ahead statistics. Hardware effects remain unmeasured.
 
+### Resource capture, placement and readback experiments
+
+Advanced Tuning exposes three Custom settings. `JAXE_RESOURCE_CAPTURE=1` logs a bounded set of resource IDs with loose-window uses, CPU refresh bytes, declared GPU writes, and planned buffer upload and readback bytes. It also logs relay fence wait time and a separate ranking of host pipeline requests. A pipeline request can include a lookup for a pending or failed pipeline. CPU refreshes and GPU declarations are proxies for access patterns. Actual CPU loads are outside the capture. Capture adds instrumentation overhead, so disable it for final FPS comparisons. [Resource capture](crates/jaxe-gpu/src/resource_use.rs)
+
+`JAXE_RESOURCE_PLACEMENT=1` applies usage history to loose title windows. It considers a new backing for an address and size pair on recreation after the existing idle sweep retires the previous window. It admits repeated CPU refreshes from at least three frames to the existing Resizable BAR budget checks when no GPU writes or readbacks were observed. Other windows follow the existing local VRAM or system RAM path. The launcher defaults this mode to the adaptive BAR cap and honors an explicit Off. Placement history expires after 600 frames. Live resources keep their existing backing and queue dependencies. [Window lifecycle](crates/jaxe-gpu/src/shadow.rs)
+
+`JAXE_LAND_SKIP=1` reuses bytes from completed relay fetches. A repeat fetch can be omitted if ranges from a single eligible prior fence collectively cover it without gaps, for the same resource and block. With texture upload priority enabled, an urgent upload gets its own batch so unrelated background detiling cannot delay it inside that batch. Frame pacing and rendered output still need validation on the target GPU. [Readback coverage](crates/jaxe-gpu/src/land.rs) · [Upload scheduler](crates/jaxe-gpu/src/texture/ahead.rs)
+
 ## Verification and blockers
 
 | Check | Result |
@@ -459,6 +467,8 @@ Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAP
 | `JAXE_RENDER_SCALE` | [jaxe-loader/src/resolution.rs](crates/jaxe-loader/src/resolution.rs) |
 | `JAXE_REPLAY_GBV` | [jaxe-gpu/src/replay/play.rs](crates/jaxe-gpu/src/replay/play.rs) |
 | `JAXE_REPLAY_PEEK` | [jaxe-gpu/src/replay/play/diverge.rs](crates/jaxe-gpu/src/replay/play/diverge.rs) |
+| `JAXE_RESOURCE_CAPTURE` | [jaxe-gpu/src/resource_use.rs](crates/jaxe-gpu/src/resource_use.rs) |
+| `JAXE_RESOURCE_PLACEMENT` | [jaxe-gpu/src/resource_use.rs](crates/jaxe-gpu/src/resource_use.rs) |
 | `JAXE_RESIDENCY` | [jaxe-gpu/src/residency.rs](crates/jaxe-gpu/src/residency.rs) |
 | `JAXE_RESIDENCY_LIMITED` | [jaxe-gpu/src/residency.rs](crates/jaxe-gpu/src/residency.rs) |
 | `JAXE_REUPLOAD_WHEN_FULL` | [jaxe-gpu/src/draw.rs](crates/jaxe-gpu/src/draw.rs) |

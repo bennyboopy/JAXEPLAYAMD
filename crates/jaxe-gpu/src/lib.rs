@@ -58,6 +58,8 @@ mod book;
 #[cfg(windows)]
 mod framegen;
 #[cfg(windows)]
+mod resource_use;
+#[cfg(windows)]
 mod host;
 #[cfg(windows)]
 mod indirect;

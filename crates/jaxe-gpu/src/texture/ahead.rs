@@ -365,8 +365,10 @@ impl Worker {
                         0
                     };
                     let size = queue[index].staging.read as u64;
-                    // A texture is indivisible. Give oversized jobs their own submission.
-                    if priority && !jobs.is_empty() && size > byte_limit - bytes {
+                    let urgent = priority && queue[index].urgent.load(Relaxed);
+                    // Keep a waiting draw's staging refresh separate from background detiling.
+                    // Oversized jobs also have a submission to themselves.
+                    if priority && !jobs.is_empty() && (urgent || size > byte_limit - bytes) {
                         break;
                     }
                     let job = queue.remove(index).unwrap();
@@ -375,6 +377,9 @@ impl Worker {
                     }
                     bytes += size;
                     jobs.push(job);
+                    if urgent {
+                        break;
+                    }
                 }
             }
             let failed: Vec<_> = jobs.extract_if(.., |job| {
