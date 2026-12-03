@@ -2763,10 +2763,8 @@ mod tests {
         desc[10] = addr as u32;
         desc[11] = (addr >> 32) as u32;
         let view = View::Placed(false, resource, desc);
-        let before = views_len();
         let [i, g] = words_for(view.clone());
         assert_eq!(g >> KIND_SHIFT, PLACED, "placed view above 1 TiB must stay inline");
-        assert_eq!(views_len(), before, "inline placed view must not spill into Views::list");
         assert_eq!(view_at(i, g), Some(view));
     }
 
@@ -2776,8 +2774,8 @@ mod tests {
             return;
         }
         let null = std::ptr::null();
-        let slots = [0u64; 4];
-        let at = slots.as_ptr() as u64;
+        let mut slots = [0u64; 4];
+        let at = slots.as_mut_ptr() as u64;
         let mut resource = [3u32, 0, 0, 0, 1024, 0, 1024, 0x9_0001, 98, 1, 0, 0x105, 0x7777_0001, 0];
         let mut desc = [0u32; 16];
         desc[0] = 98;
@@ -2786,9 +2784,7 @@ mod tests {
         desc[3] = 0;
         desc[4] = 0;
         desc[5] = 9;
-        let (canon_res, _) = canonical_placed(false, resource, desc);
-        let shapes = || VIEWS.read().unwrap().shapes.iter().filter(|s| s.1 == canon_res).count();
-        let before_entries = views_len();
+        let mut first_shape = None;
         for n in 0..1_000u32 {
             // Varying padding (resource[1], resource[13], SRV desc[3], Tex2D union tail desc[8..10])
             // + ImageFormat + MemoryType + float TextureWarnLevelOfDetail + TexturePerfModulation
@@ -2805,8 +2801,10 @@ mod tests {
             desc[14] = (n as f32 * 0.013).to_bits();
             desc[15] = n;
             create_placed_srv(null, &resource, &desc, at);
+            let [_, index, generation] = record_at(at).expect("placed view record");
+            assert_eq!(generation >> KIND_SHIFT, PLACED, "placed view must stay inline");
+            let shape = payload(index, generation) >> PLACED_ADDRESS_BITS;
+            assert_eq!(shape, *first_shape.get_or_insert(shape), "varying LOD hints and padding must share a shape");
         }
-        assert_eq!(shapes(), 1, "varying LOD hints, SRV padding, and union tail must collapse to 1 shape");
-        assert_eq!(views_len(), before_entries, "no entries leaked to Views::list");
     }
 }

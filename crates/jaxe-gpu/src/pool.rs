@@ -866,6 +866,11 @@ pub(crate) unsafe fn texture(
         }
         heap
     })?;
+    #[cfg(feature = "diagnostics")]
+    let (submission, since) = pool.blocks.get(piece.block).and_then(Option::as_ref)
+        .map_or((0, 0), |block| (block.made, block.since));
+    // The piece is reserved. Release the pool before creating or tracking the resource.
+    drop(pool);
     let mut made: Option<ID3D12Resource> = None;
     // SAFETY: the piece is no one else's; the heap lives while a piece of
     // it is taken.
@@ -880,8 +885,6 @@ pub(crate) unsafe fn texture(
                 where_the_card_reads(&heap, &made, piece);
                 crate::book::block(&heap, &made, piece.start, block);
                 crate::book::note(made.as_raw() as usize, || {
-                    let block = lock(&TEXTURES).blocks.get(piece.block).and_then(Option::as_ref).map(|b| (b.made, b.since));
-                    let (submission, since) = block.unwrap_or_default();
                     format!(
                         "; piece {:#x}+{:#x} of block {} {:#x} made {:.1} s before it at submission {submission}, used before: {_again}, made at submissions {:?}",
                         piece.start,

@@ -6,6 +6,8 @@ The six tuning commits were ported onto upstream AMD commit `3592b6a07c2c2a13ec7
 
 GitHub Actions run 47007038848 identified three outdated switch entries, AMD compiler and Clippy warnings, and a release-build requirement to select a D3D12 runtime. The Windows 11 artifact now explicitly opts into the system D3D12 runtime. The documented-switch test and strict lint gates remain enabled.
 
+Run 47009239044 published the Windows x64 artifact and passed native Clippy. The default suite exposed a descriptor test that relied on a global counter while other tests ran in parallel. It now asserts the encoding and shape of its own records. The diagnostics job timed out in the pooled-texture bookkeeping test. Texture creation now releases the allocation pool lock after reserving a piece and snapshots diagnostic metadata before entering bookkeeping.
+
 ## Baseline and scope
 
 - Fork baseline `a60ac13880928c61c1cc3013b07ae1781039bbc1` from `eikkapine/jaxe`. Target is Windows 11 x64, Ryzen 7 5700X3D, Radeon RX 6800 16 GB (RDNA2), DDR4 and a 2560×1440 display. System RAM capacity, driver version and the title build installed on the target are unverified.
