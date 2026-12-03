@@ -8,6 +8,8 @@ GitHub Actions run 47007038848 identified three outdated switch entries, AMD com
 
 Run 47009239044 published the Windows x64 artifact and passed native Clippy. The default suite exposed a descriptor test that relied on a global counter while other tests ran in parallel. It now asserts the encoding and shape of its own records. The diagnostics job timed out in the pooled-texture bookkeeping test. Texture creation now releases the allocation pool lock after reserving a piece and snapshots diagnostic metadata before entering bookkeeping.
 
+Run 47094163673 passed the Windows build, Clippy and default tests. Its remaining diagnostics assertion inspected raw dirty spans before the production submission path sorted and merged them. The test helper now uses the same coalescing routine as submission, so the test still checks exact byte coverage without depending on how workers record the spans.
+
 ## Baseline and scope
 
 - Fork baseline `a60ac13880928c61c1cc3013b07ae1781039bbc1` from `eikkapine/jaxe`. Target is Windows 11 x64, Ryzen 7 5700X3D, Radeon RX 6800 16 GB (RDNA2), DDR4 and a 2560×1440 display. System RAM capacity, driver version and the title build installed on the target are unverified.

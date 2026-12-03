@@ -3408,10 +3408,8 @@ mod landing_tests {
         write(2);
         let (from, to) = page(0, 6);
         copy.take_landed(from, to);
-        let mut dirty = copy.take_dirty();
-        dirty.sort_unstable();
         let part = |a: usize, b: usize| (a * KERNEL_PAGE, b * KERNEL_PAGE);
-        assert_eq!(super::joined(dirty), [part(0, 1), part(2, 3), part(4, 6)]);
+        assert_eq!(copy.take_dirty(), [part(0, 1), part(2, 3), part(4, 6)]);
         assert_eq!(side[2 * KERNEL_PAGE + 9], 8);
         // Looked at: from here on as any other.
         let (from, to) = page(1, 2);
@@ -5599,9 +5597,10 @@ impl Shadow {
         ranges
     }
 
-    /// What is to go up to the card, taken.
+    /// Take the dirty ranges and coalesce them as the submission path does.
     pub(crate) fn take_dirty(&self) -> Vec<(usize, usize)> {
-        std::mem::take(&mut *self.card.as_ref().unwrap().dirty.lock().unwrap())
+        let ranges = std::mem::take(&mut *self.card.as_ref().unwrap().dirty.lock().unwrap());
+        joined(ranges)
     }
 }
 
