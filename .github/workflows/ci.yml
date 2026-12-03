@@ -4,7 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    branches: [dev, "dev/**"]
+    branches: [amd, dev, "dev/**"]
 
 permissions:
   contents: read

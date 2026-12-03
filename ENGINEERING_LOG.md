@@ -1,5 +1,9 @@
 # Jaxe-Tuning v0.1 engineering log
 
+## AMD branch port
+
+The six tuning commits were ported onto upstream AMD commit `3592b6a07c2c2a13ec714b74f5cf76fb851e1174`. The AMD branch includes the full WPF launcher from the original tuning branch alongside AMD’s existing Windows Forms launcher. The AMD texture test keeps its upstream resource lifetime guard. Windows CI also runs on pushes to `amd`. The original audit and its build results below describe the initial tuning branch. AMD adds `warm --import FOLDER` and omits the original installer and development launch scripts.
+
 ## Baseline and scope
 
 - Fork baseline `a60ac13880928c61c1cc3013b07ae1781039bbc1` from `eikkapine/jaxe`. Target is Windows 11 x64, Ryzen 7 5700X3D, Radeon RX 6800 16 GB (RDNA2), DDR4 and a 2560×1440 display. System RAM capacity, driver version and the title build installed on the target are unverified.
@@ -43,8 +47,8 @@ Replay accepts `--loops N`, `--no-restore`, `--timing lists|detailed`, `--top N`
 
 - Release launcher `release/jaxe.ps1` accepts optional `-NoGui` to play and `-Warm` to warm caches. Its baseline `jaxe.ini` preferences are `GameDir`, `Quality`, `Resolution`, `Console`, `FrameRate`, `RayTracing`, `Window`, `Overlay`, `Mouse`, `Performance`, `Upscaler`, `UpscaleQuality`, `FrameGen`, `Precompile`, `Ultrawide`, `SkipIntro` and `Extra`. The release launcher sets the allocator-specific `MIMALLOC_PURGE_DELAY` and `MIMALLOC_ARENA_EAGER_COMMIT` for mimalloc. [Release launcher](release/jaxe.ps1)
 - The WPF launcher stores `GAME_DIR` and `GAME_EXE` in `config.bat`. `launcher_prefs.bat` holds the launcher's existing profile, frame-gen and intro preferences. Its existing customizer exports JSON corresponding to `CustomOverrides` and exports batch launch settings. [Configuration store](tools/launcher/Services/ConfigStore.cs) · [Existing catalog](tools/launcher/Services/EnvCatalog.cs)
-- Development script `scripts/play.ps1` requires `-Exe PATH`. The `-Safe`, `-RayTracing`, `-Build diag|release` and `-More HASHTABLE` environment overrides are optional. [Development launcher](scripts/play.ps1)
-- Installer `installer/setup.ps1` accepts `-PackDir PATH` and `-TargetDir PATH`. The graphics setup script `installer/jaxe-graphics.ps1` accepts optional `-Preset low|medium|console|high`, default console. [Installer](installer/setup.ps1) · [Graphics setup](installer/jaxe-graphics.ps1)
+- Development script `scripts/play.ps1` requires `-Exe PATH`. The `-Safe`, `-RayTracing`, `-Build diag|release` and `-More HASHTABLE` environment overrides are optional. [Development launcher](https://github.com/bennyboopy/jaxeplay/blob/a60ac13880928c61c1cc3013b07ae1781039bbc1/scripts/play.ps1)
+- Installer `installer/setup.ps1` accepts `-PackDir PATH` and `-TargetDir PATH`. The graphics setup script `installer/jaxe-graphics.ps1` accepts optional `-Preset low|medium|console|high`, default console. [Installer](https://github.com/bennyboopy/jaxeplay/blob/a60ac13880928c61c1cc3013b07ae1781039bbc1/installer/setup.ps1) · [Graphics setup](https://github.com/bennyboopy/jaxeplay/blob/a60ac13880928c61c1cc3013b07ae1781039bbc1/installer/jaxe-graphics.ps1)
 
 ## Tuning eligibility and evidence
 
@@ -444,7 +448,7 @@ Unprefixed inputs include `RUST_LOG` as the fallback tracing filter and `LOCALAP
 | `JAXE_REFRESH_FRONT` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) |
 | `JAXE_REF_PS` | [jaxe-shader/src/emit/mod.rs](crates/jaxe-shader/src/emit/mod.rs) |
 | `JAXE_REF_VS` | [jaxe-shader/src/emit/mod.rs](crates/jaxe-shader/src/emit/mod.rs) |
-| `JAXE_REHYDRATE_PREP` | [jaxe-hle/src/rehydrate_prep.rs](crates/jaxe-hle/src/rehydrate_prep.rs) |
+| `JAXE_REHYDRATE_PREP` | [jaxe-hle/src/rehydrate_prep.rs](https://github.com/bennyboopy/jaxeplay/blob/a60ac13880928c61c1cc3013b07ae1781039bbc1/crates/jaxe-hle/src/rehydrate_prep.rs) |
 | `JAXE_RELAUNCHED_FROM` | [jaxe-hle/src/modules/lifecycle.rs](crates/jaxe-hle/src/modules/lifecycle.rs) |
 | `JAXE_RELAY` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) · [jaxe-gpu/src/shadow.rs](crates/jaxe-gpu/src/shadow.rs) |
 | `JAXE_RELAY_COPY` | [jaxe-gpu/src/host.rs](crates/jaxe-gpu/src/host.rs) |
